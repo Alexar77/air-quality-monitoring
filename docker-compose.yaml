@@ -1,0 +1,20 @@
+version: "3.9"
+name: "rabbitmq"
+services:
+  rabbitmq:
+    image: rabbitmq:3.8-management
+    ports:
+      - "15672:15672"  # Management UI
+      - "5672:5672"    # AMQP protocol
+      - "1883:1883"    # MQTT protocol
+    restart: always
+    hostname: rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=RABBITMQ_USERNAME
+      - RABBITMQ_DEFAULT_PASS=RABBITMQ_PASSWORD
+    volumes:
+      - rabbitmqvolume:/var/lib/rabbitmq
+
+volumes:
+  rabbitmqvolume:
+
