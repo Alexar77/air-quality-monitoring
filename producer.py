@@ -1,56 +1,57 @@
-# python 3.11
-
-import random
 import time
+import uuid
 
 from paho.mqtt import client as mqtt_client
 
-broker = 'BROKER_HOST'
-port = 1883
-topic = "/"
-# Generate a Client ID with the publish prefix.
-client_id = f'publish-{random.randint(0, 1000)}'
-username = 'MQTT_USERNAME'
-password = 'MQTT_PASSWORD'
+from settings import BROKER, PORT, TOPIC, required
+
 
 def connect_mqtt():
-    def on_connect(client, userdata, flags, rc):
-        if rc == 0:
+    client = mqtt_client.Client(
+        mqtt_client.CallbackAPIVersion.VERSION2, f"publish-{uuid.uuid4().hex[:8]}"
+    )
+    client.username_pw_set(required("RABBITMQ_USERNAME"), required("RABBITMQ_PASSWORD"))
+    refused = []
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        if reason_code == 0:
             print("Connected to MQTT Broker!")
         else:
-            print("Failed to connect, return code %d\n", rc)
+            refused.append(reason_code)
 
-    client = mqtt_client.Client(mqtt_client.CallbackAPIVersion.VERSION2, client_id)
-    client.username_pw_set(username, password)
     client.on_connect = on_connect
-    client.connect(broker, port)
+    client.connect(BROKER, PORT)
+    client.loop_start()
+
+    # Wait for the broker's answer: a wrong password is only known at this point.
+    deadline = time.time() + 10
+    while not client.is_connected() and not refused and time.time() < deadline:
+        time.sleep(0.05)
+    if not client.is_connected():
+        client.loop_stop()
+        raise ConnectionError(f"The broker did not accept the connection: {refused or 'no answer'}")
     return client
 
 
-def publish(client):
-    msg_count = 1
-    while True:
-        time.sleep(1)
-        msg = str(msg_count)
-        result = client.publish(topic, msg)
-        # result: [0, 1]
-        print(result)
-        status = result[0]
-        if status == 0:
-            print(f"Send `{msg}` to topic `{topic}`")
+def publish(client, delay=1):
+    for msg_count in range(1, 6):
+        time.sleep(delay)
+        result = client.publish(TOPIC, str(msg_count), qos=1)
+        result.wait_for_publish(timeout=10)
+        if result.is_published():
+            print(f"Sent `{msg_count}` to topic `{TOPIC}`")
         else:
-            print(f"Failed to send message to topic {topic}")
-        msg_count += 1
-        if msg_count > 5:
-            break
+            print(f"Failed to send message to topic {TOPIC}")
 
 
 def run():
     client = connect_mqtt()
-    client.loop_start()
-    publish(client)
-    client.loop_stop()
+    try:
+        publish(client)
+    finally:
+        client.disconnect()
+        client.loop_stop()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run()

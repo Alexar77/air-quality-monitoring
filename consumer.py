@@ -1,44 +1,39 @@
-import random
+import uuid
 
 from paho.mqtt import client as mqtt_client
 
-
-broker = 'BROKER_HOST'
-port = 1883
-topic = "/"
-# Generate a Client ID with the subscribe prefix.
-client_id = f'subscribe-{random.randint(0, 100)}'
-username = 'MQTT_USERNAME'
-password = 'MQTT_PASSWORD'
+from settings import BROKER, PORT, TOPIC, required
 
 
-def connect_mqtt() -> mqtt_client:
-    def on_connect(client, userdata, flags, rc):
-        if rc == 0:
-            print("Connected to MQTT Broker!")
+def handle_message(client, userdata, msg):
+    text = msg.payload.decode(errors="replace")
+    print(f"Received `{text}` from `{msg.topic}` topic", flush=True)
+
+
+def connect_mqtt(on_message):
+    client = mqtt_client.Client(
+        mqtt_client.CallbackAPIVersion.VERSION2, f"subscribe-{uuid.uuid4().hex[:8]}"
+    )
+    client.username_pw_set(required("RABBITMQ_USERNAME"), required("RABBITMQ_PASSWORD"))
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        if reason_code == 0:
+            print("Connected to MQTT Broker!", flush=True)
+            # Subscribe here, so the subscription comes back after a reconnection.
+            client.subscribe(TOPIC, qos=1)
         else:
-            print("Failed to connect, return code %d\n", rc)
+            print(f"Failed to connect: {reason_code}", flush=True)
 
-    client = mqtt_client.Client(mqtt_client.CallbackAPIVersion.VERSION1, client_id)
-    client.username_pw_set(username, password)
     client.on_connect = on_connect
-    client.connect(broker, port)
+    client.on_message = on_message
+    client.connect(BROKER, PORT)
     return client
 
 
-def subscribe(client: mqtt_client):
-    def on_message(client, userdata, msg):
-        print(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
-
-    client.subscribe(topic)
-    client.on_message = on_message
-
-
 def run():
-    client = connect_mqtt()
-    subscribe(client)
+    client = connect_mqtt(handle_message)
     client.loop_forever()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run()

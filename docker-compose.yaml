@@ -1,20 +1,20 @@
-version: "3.9"
 name: "rabbitmq"
 services:
   rabbitmq:
-    image: rabbitmq:3.8-management
+    image: rabbitmq:3.13-management
     ports:
-      - "15672:15672"  # Management UI
-      - "5672:5672"    # AMQP protocol
-      - "1883:1883"    # MQTT protocol
-    restart: always
+      # Only this computer can reach the broker. Remove 127.0.0.1 to open it to a network.
+      - "127.0.0.1:15672:15672"  # Management UI
+      - "127.0.0.1:5672:5672"    # AMQP protocol
+      - "127.0.0.1:1883:1883"    # MQTT protocol
+    restart: unless-stopped
     hostname: rabbitmq
     environment:
-      - RABBITMQ_DEFAULT_USER=RABBITMQ_USERNAME
-      - RABBITMQ_DEFAULT_PASS=RABBITMQ_PASSWORD
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USERNAME:?set it in .env}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?set it in .env}
     volumes:
       - rabbitmqvolume:/var/lib/rabbitmq
+      - ./enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
 
 volumes:
   rabbitmqvolume:
-
